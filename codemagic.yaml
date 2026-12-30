@@ -37,8 +37,8 @@ workflows:
           sudo cp trustcache /usr/local/bin/
           cd "$CM_BUILD_DIR"
           unset CFLAGS LDFLAGS
-          sed -i '' 's/^subprojects: ChOma XPF MachOMerger opainject/subprojects: ChOma XPF opainject/' BaseBin/Makefile
-          sed -i '' 's/^basebin.tar: basebin.tc dyldhook/basebin.tar: basebin.tc/' BaseBin/Makefile
+          sed -i '' 's/arm64-apple-ios14.0/arm64-apple-ios15.0/' BaseBin/MachOMerger/Makefile
+          grep -n 'TARGET=' BaseBin/MachOMerger/Makefile
           grep -n '^subprojects:\|^basebin.tar:' BaseBin/Makefile
           sed -i '' 's/struct relocation_info/struct ane_relocation_info/g' Application/Dopamine/Exploits/weightBufs/exploit/aneProgram.h
           grep -n 'ane_relocation_info' Application/Dopamine/Exploits/weightBufs/exploit/aneProgram.h
