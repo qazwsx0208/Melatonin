@@ -50,6 +50,11 @@ jobs:
           for f in $(find BaseBin/ChOma BaseBin/XPF -name '*.c' -o -name '*.h'); do
             grep -q 'stdint.h' "$f" || sed -i '1i #include <stdint.h>' "$f"
           done
+      - name: drop MachOMerger/dyldhook (macOS-only Swift)
+        run: |
+          sed -i 's/^subprojects: ChOma XPF MachOMerger opainject/subprojects: ChOma XPF/' BaseBin/Makefile
+          sed -i 's/^basebin.tar: basebin.tc dyldhook/basebin.tar: basebin.tc/' BaseBin/Makefile
+          grep -n '^subprojects:\|^basebin.tar:' BaseBin/Makefile
       - name: build basebin
         run: |
           make -C BaseBin -j"$(nproc)"
