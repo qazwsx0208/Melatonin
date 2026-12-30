@@ -56,3 +56,39 @@ workflows:
           ls -la Application/
     artifacts:
       - Application/*.ipa
+
+  shonly:
+    name: systemhook only
+    instance_type: mac_mini_m2
+    max_build_duration: 60
+    environment:
+      xcode: latest
+    scripts:
+      - name: BuildSH
+        script: |
+          set -e
+          cd "$CM_BUILD_DIR"
+          export THEOS="$CM_BUILD_DIR/theos"
+          brew install ldid xz findutils gnu-sed coreutils make libarchive openssl pkg-config || true
+          curl -fsSL https://raw.githubusercontent.com/roothide/theos/master/bin/install-theos > install-theos.sh
+          gsed -E "/^\s*get_theos\s*$/,+1 s/^(\s*)(get_sdks)\s*$/\1mkdir -p \${THEOS}\/sdks\n\1touch \${THEOS}\/sdks\/sdk\n\1\2/g" -i install-theos.sh
+          bash install-theos.sh
+          brew uninstall --ignore-dependencies ldid || true
+          brew install ldid-procursus || true
+          mkdir -p "$THEOS/sdks"
+          if [ ! -d "$THEOS/sdks/iPhoneOS16.5.sdk" ]; then
+            curl -L https://github.com/theos/sdks/releases/latest/download/iPhoneOS16.5.sdk.tar.xz -o sdk.tar.xz
+            tar -xf sdk.tar.xz -C "$THEOS/sdks"
+            rm -f sdk.tar.xz
+          fi
+          unset CFLAGS LDFLAGS
+          set -o pipefail
+          if ! gmake -C BaseBin systemhook -j"$(sysctl -n hw.logicalcpu)" 2>&1 | tee sh.log; then
+            echo "### SH BUILD FAILED ###"
+            grep -aE "error:|fatal error" sh.log | sort -u | head -60 || true
+            tail -n 40 sh.log
+            exit 1
+          fi
+          ls -l BaseBin/.build/systemhook.dylib
+    artifacts:
+      - BaseBin/.build/systemhook.dylib
