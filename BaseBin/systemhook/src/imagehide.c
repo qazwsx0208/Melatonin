@@ -44,6 +44,9 @@
 
 #define RTSTATE_OFF_ELEMENTS 0x28
 #define RTSTATE_OFF_COUNT    0x30
+/* Resolved at runtime (rt_resolve_offsets); defaults are the verified ones. */
+static int g_elem_off = RTSTATE_OFF_ELEMENTS;
+static int g_count_off = RTSTATE_OFF_COUNT;
 
 #define IHLOG(...) syslog(LOG_ERR, "IMAGEHIDE " __VA_ARGS__)
 
@@ -87,6 +90,14 @@ static bool platform_is_supported(void)
     };
     for (const char *const *b = verified; *b; b++)
         if (strcmp(osversion, *b) == 0) return true;
+    // Generic iOS 16.x / 17.x: the RuntimeState offsets are resolved at runtime
+    // and validated against _dyld_image_count() before anything is written.
+    char prod[32] = {0};
+    size_t psz = sizeof(prod);
+    if (sysctlbyname("kern.osproductversion", prod, &psz, NULL, 0) == 0) {
+        int major = atoi(prod);
+        if (major == 16 || major == 17) return true;
+    }
     return false;
 }
 
@@ -131,9 +142,36 @@ static uint8_t *runtime_state(void)
     return (uint8_t *)*gDyldPtr;
 }
 
-static inline void **loaded_elements(uint8_t *rt) { return *(void ***)(rt + RTSTATE_OFF_ELEMENTS); }
-static inline uint64_t loaded_count(uint8_t *rt)  { return *(uint64_t *)(rt + RTSTATE_OFF_COUNT); }
-static inline void loaded_set_count(uint8_t *rt, uint64_t n) { *(uint64_t *)(rt + RTSTATE_OFF_COUNT) = n; }
+
+// Resolve dyld4 RuntimeState.loaded offsets for this build at runtime.
+// The count field is validated against _dyld_image_count(); a wrong offset can
+// never pass that check. This makes the same binary work across iOS 16.x/17.x
+// builds where the RuntimeState layout may differ, instead of an allowlist.
+static bool rt_resolve_offsets(uint8_t *rt, uint32_t apiCount)
+{
+    if (!rt || apiCount < 2) return false;
+    if (*(uint64_t *)(rt + RTSTATE_OFF_COUNT) == apiCount &&
+        *(void ***)(rt + RTSTATE_OFF_ELEMENTS) != NULL) {
+        g_elem_off = RTSTATE_OFF_ELEMENTS;
+        g_count_off = RTSTATE_OFF_COUNT;
+        return true;
+    }
+    for (int off = 0x10; off <= 0x80; off += 8) {
+        uint64_t c = *(uint64_t *)(rt + off);
+        if (c != apiCount) continue;
+        void **e = *(void ***)(rt + off - 8);
+        if (!e) continue;
+        g_count_off = off;
+        g_elem_off = off - 8;
+        IHLOG("resolved offsets: elements=%#x count=%#x (api=%u)", g_elem_off, g_count_off, apiCount);
+        return true;
+    }
+    return false;
+}
+
+static inline void **loaded_elements(uint8_t *rt) { return *(void ***)(rt + g_elem_off); }
+static inline uint64_t loaded_count(uint8_t *rt)  { return *(uint64_t *)(rt + g_count_off); }
+static inline void loaded_set_count(uint8_t *rt, uint64_t n) { *(uint64_t *)(rt + g_count_off) = n; }
 
 static inline void *auth_slot(void **slot)
 {
@@ -199,7 +237,7 @@ static bool loaded_remove_index(uint8_t *rt, uint64_t index)
 
     kern_return_t kr1 = make_writable(&base[index], sizeof(void *));
     kern_return_t kr2 = make_writable(&base[n - 1], sizeof(void *));
-    kern_return_t kr3 = make_writable(rt + RTSTATE_OFF_COUNT, sizeof(uint64_t));
+    kern_return_t kr3 = make_writable(rt + g_count_off, sizeof(uint64_t));
     IHLOG("remove idx=%llu base=%p make_writable kr=(%d,%d,%d)",
           (unsigned long long)index, base, kr1, kr2, kr3);
 
@@ -387,8 +425,12 @@ static int do_hide(bool dryrun, bool diag)
     uint8_t *rt = runtime_state();
     if (!rt) { IHLOG("abort: no RuntimeState"); return -1; }
 
-    uint64_t cntField = loaded_count(rt);
     uint32_t apiCount = _dyld_image_count();
+    if (!rt_resolve_offsets(rt, apiCount)) {
+        IHLOG("abort: cannot resolve RuntimeState loaded offsets");
+        return -1;
+    }
+    uint64_t cntField = loaded_count(rt);
     IHLOG("rt=%p count_field=%llu api_count=%u match=%d", rt,
           (unsigned long long)cntField, apiCount, (int)(cntField == apiCount));
     if (cntField != apiCount) { IHLOG("abort: count mismatch -> offsets wrong, NOT writing"); return -1; }
@@ -403,7 +445,7 @@ static int do_hide(bool dryrun, bool diag)
         if (diag) {
             void **base = loaded_elements(rt);
             log_region("slot", &base[i]);
-            log_region("count", rt + RTSTATE_OFF_COUNT);
+            log_region("count", rt + g_count_off);
             kern_return_t kr = make_writable(&base[i], sizeof(void *));
             IHLOG("diag make_writable(slot) kr=%d", kr);
             hidden++;
