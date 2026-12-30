@@ -814,12 +814,20 @@ int imagehide_hide_after_dlopen(bool hidden)
     if (diag_enabled())   return do_hide(false, true);   // test only (DyldProbe marker)
     if (dryrun_enabled()) return do_hide(true, false);   // test only (DyldProbe marker)
     if (hidden) {
-        int r = do_hide(false, false);                   // per-app hidden (Mask) mode
+        int no_list = access(JBROOT_PATH("/basebin/.mask_no_list"), F_OK) == 0;
+        int no_vm   = access(JBROOT_PATH("/basebin/.mask_no_vm"), F_OK) == 0;
+        IHLOG("markers no_list=%d no_vm=%d", no_list, no_vm);
+        int r = 0;
+        if (!no_list) {
+            r = do_hide(false, false);                   // per-app hidden (Mask) mode
+        }
         g_mask.list_ok = (r >= 0);
         g_mask.removed = (r > 0) ? r : 0;
         if (imagehide_supported()) {
-            install_vm_region_filter();
-            install_csops_filter();
+            if (!no_vm) {
+                install_vm_region_filter();
+                install_csops_filter();
+            }
             mask_start_reporting();                      // health telemetry -> jbserver
         }
         return r;
