@@ -1,0 +1,45 @@
+task:
+  name: Build Melatonin (Dopamine roothide)
+  macos_instance:
+    image: ghcr.io/cirruslabs/macos-runner:sonoma
+  timeout_in: 180m
+  env:
+    THEOS: $CIRRUS_WORKING_DIR/theos
+
+  install_script:
+    - cd $CIRRUS_WORKING_DIR
+    - brew update || true
+    - brew install ldid xz findutils gnu-sed coreutils make libarchive openssl pkg-config || true
+    - xcodebuild -version
+
+  theos_script:
+    - cd $CIRRUS_WORKING_DIR
+    - export THEOS="$CIRRUS_WORKING_DIR/theos"
+    - curl -fsSL https://raw.githubusercontent.com/roothide/theos/master/bin/install-theos > install-theos.sh
+    - gsed -E "/^\s*get_theos\s*$/,+1 s/^(\s*)(get_sdks)\s*$/\1mkdir -p \${THEOS}\/sdks\n\1touch \${THEOS}\/sdks\/sdk\n\1\2/g" -i install-theos.sh
+    - bash install-theos.sh
+    - mkdir -p $THEOS/sdks
+    - curl -L https://github.com/theos/sdks/releases/latest/download/iPhoneOS16.5.sdk.tar.xz -o sdk.tar.xz
+    - tar -xf sdk.tar.xz -C $THEOS/sdks
+    - rm -f sdk.tar.xz
+
+  trustcache_script:
+    - cd $CIRRUS_WORKING_DIR
+    - git clone https://github.com/CRKatri/trustcache
+    - cd trustcache
+    - export CFLAGS="$CFLAGS -I$(brew --prefix openssl)/include -arch arm64"
+    - export LDFLAGS="$LDFLAGS -L$(brew --prefix openssl)/lib -arch arm64"
+    - gmake -j$(sysctl -n hw.logicalcpu) OPENSSL=1
+    - sudo cp trustcache /opt/procursus/bin/
+
+  build_script:
+    - cd $CIRRUS_WORKING_DIR
+    - export THEOS="$CIRRUS_WORKING_DIR/theos"
+    - plutil -insert items.4 -xml "<dict><key>cell</key><string>PSGroupCell</string><key>label</key><string>BUILDER</string></dict>" ./Application/Dopamine/UI/Settings/Credits.plist
+    - plutil -insert items.5 -xml "<dict><key>cell</key><string>PSGroupCell</string><key>headerCellClass</key><string>DOCreditsCell</string><key>names</key><array><dict><key>name</key><string>cirrus</string><key>link</key><string>https://github.com/qazwsx0208/Melatonin</string></dict></array></dict>" ./Application/Dopamine/UI/Settings/Credits.plist
+    - gmake -j$(sysctl -n hw.logicalcpu) NIGHTLY=1
+    - ls -la Application/
+
+  artifacts:
+    path: "Application/*.ipa"
+    type: application/octet-stream
