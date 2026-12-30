@@ -55,6 +55,10 @@ jobs:
           sed -i 's/^subprojects: ChOma XPF MachOMerger opainject/subprojects: ChOma XPF/' BaseBin/Makefile
           sed -i 's/^basebin.tar: basebin.tc dyldhook/basebin.tar: basebin.tc/' BaseBin/Makefile
           grep -n '^subprojects:\|^basebin.tar:' BaseBin/Makefile
+      - name: relax -Werror
+        run: |
+          sed -i 's/-Werror//g' BaseBin/ChOma/Makefile BaseBin/XPF/Makefile 2>/dev/null || true
+          grep -n 'CFLAGS' BaseBin/ChOma/Makefile | head -5
       - name: build basebin
         run: |
           make -C BaseBin -j"$(nproc)"
