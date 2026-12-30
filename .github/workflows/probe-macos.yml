@@ -2,6 +2,6 @@ name: probe-macos
 on: [workflow_dispatch]
 jobs:
   t:
-    runs-on: macos-latest
+    runs-on: macos-15
     steps:
       - run: sw_vers
