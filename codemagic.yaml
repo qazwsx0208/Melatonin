@@ -28,6 +28,7 @@ workflows:
           gmake -j"$(sysctl -n hw.logicalcpu)" OPENSSL=1
           sudo mkdir -p /opt/procursus/bin
           sudo cp trustcache /opt/procursus/bin/
+          sudo cp trustcache /usr/local/bin/
           cd "$CM_BUILD_DIR"
           unset CFLAGS LDFLAGS
           sed -i '' 's/^subprojects: ChOma XPF MachOMerger opainject/subprojects: ChOma XPF/' BaseBin/Makefile
