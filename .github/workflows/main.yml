@@ -29,7 +29,6 @@ jobs:
       - name: Checkout
         uses: actions/checkout@main
         with:
-            repository: roothide/Dopamine-roothide
             submodules: recursive
 
       - name: Install Procursus
@@ -103,6 +102,13 @@ jobs:
           path: |
             ${{ github.workspace }}/Application/roothide-Dopamine-${{ env.version }}.ipa
           archive: false
+
+      - name: Build RootHideManagerApp
+        run: |
+          set -x
+          export BASEDIR="$(pwd)"
+          export THEOS="${BASEDIR}/theos"
+          make -C RootHideManagerApp package FINALPACKAGE=1
 
       - name: Upload Artifact(TIPA)
         id: dopamine-latest-upload-tipa
