@@ -9,6 +9,8 @@
 
 #include "netmask.h"
 #include "imagehide.h"          // mask_build_trampoline
+#include <unistd.h>
+#include <libjailbreak/jbroot.h>
 #include <ifaddrs.h>
 #include <net/if.h>
 #include <net/if_dl.h>
@@ -394,6 +396,11 @@ void netmask_install(void)
     static bool done = false;
     if (done) return;
     done = true;
+
+    if (access(JBROOT_PATH("/basebin/.mask_no_net"), F_OK) == 0) {
+        NMLOG("skipped (marker .mask_no_net)");
+        return;
+    }
 
     // getifaddrs (pure libc, always).
     void *t = mask_build_trampoline((void *)getifaddrs);
