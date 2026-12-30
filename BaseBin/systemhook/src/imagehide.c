@@ -81,6 +81,7 @@ static bool platform_is_supported(void)
     if (sysctlbyname("kern.osversion", osversion, &sz, NULL, 0) != 0) return false;
     static const char *const verified[] = {
         "20H350", // iOS 16.7.10 (arm64, ported)
+        "20F75",  // iOS 16.5.1 (arm64/arm64e)
         "22B91",  // iOS 18.1.1
         NULL,
     };
