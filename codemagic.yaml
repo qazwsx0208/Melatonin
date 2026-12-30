@@ -38,7 +38,9 @@ workflows:
           cd "$CM_BUILD_DIR"
           unset CFLAGS LDFLAGS
           sed -i '' 's/arm64-apple-ios14.0/arm64-apple-ios15.0/' BaseBin/MachOMerger/Makefile
+          sed -i '' 's/iOS(\.v14)/iOS(.v15)/' BaseBin/MachOMerger/Package.swift
           grep -n 'TARGET=' BaseBin/MachOMerger/Makefile
+          grep -n 'iOS(\.v' BaseBin/MachOMerger/Package.swift
           grep -n '^subprojects:\|^basebin.tar:' BaseBin/Makefile
           sed -i '' 's/struct relocation_info/struct ane_relocation_info/g' Application/Dopamine/Exploits/weightBufs/exploit/aneProgram.h
           grep -n 'ane_relocation_info' Application/Dopamine/Exploits/weightBufs/exploit/aneProgram.h
