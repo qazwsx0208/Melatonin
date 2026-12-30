@@ -9,6 +9,8 @@
 
 #include "netmask.h"
 #include "imagehide.h"          // mask_build_trampoline
+#include <alloca.h>
+#include <limits.h>
 #include <unistd.h>
 #include <libjailbreak/jbroot.h>
 #include <ifaddrs.h>
