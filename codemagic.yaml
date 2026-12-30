@@ -31,7 +31,9 @@ workflows:
           cd "$CM_BUILD_DIR"
           plutil -insert items.4 -xml "<dict><key>cell</key><string>PSGroupCell</string><key>label</key><string>BUILDER</string></dict>" ./Application/Dopamine/UI/Settings/Credits.plist
           plutil -insert items.5 -xml "<dict><key>cell</key><string>PSGroupCell</string><key>headerCellClass</key><string>DOCreditsCell</string><key>names</key><array><dict><key>name</key><string>codemagic</string><key>link</key><string>https://github.com/qazwsx0208/Melatonin</string></dict></array></dict>" ./Application/Dopamine/UI/Settings/Credits.plist
-          gmake -j"$(sysctl -n hw.logicalcpu)" NIGHTLY=1
+          sed -i 's/^subprojects: ChOma XPF MachOMerger opainject/subprojects: ChOma XPF/' BaseBin/Makefile
+          sed -i 's/^basebin.tar: basebin.tc dyldhook/basebin.tar: basebin.tc/' BaseBin/Makefile
+          grep -n '^subprojects:\|^basebin.tar:' BaseBin/Makefile          gmake -j"$(sysctl -n hw.logicalcpu)" NIGHTLY=1
           ls -la Application/
     artifacts:
       - Application/*.ipa
