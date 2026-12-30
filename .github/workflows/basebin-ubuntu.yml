@@ -14,7 +14,14 @@ jobs:
       - name: install deps
         run: |
           sudo apt-get update
-          sudo apt-get install -y build-essential ldid xz-utils make git curl zip unzip libssl-dev clang lld rsync perl libxml2 fakeroot
+          sudo apt-get install -y build-essential xz-utils make git curl zip unzip libssl-dev clang lld rsync perl libxml2 fakeroot libplist-dev pkg-config
+
+      - name: build ldid
+        run: |
+          git clone --depth 1 https://github.com/ProcursusTeam/ldid
+          make -C ldid -j"$(nproc)"
+          sudo cp ldid/ldid /usr/local/bin/
+          ldid -h | head -2 || true
 
       - name: install theos
         run: |
