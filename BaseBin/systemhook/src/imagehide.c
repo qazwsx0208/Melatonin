@@ -80,7 +80,7 @@ static bool platform_is_supported(void)
     size_t sz = sizeof(osversion);
     if (sysctlbyname("kern.osversion", osversion, &sz, NULL, 0) != 0) return false;
     static const char *const verified[] = {
-        "21D61",  // iOS 17.3.1
+        "20H350", // iOS 16.7.10 (arm64, ported)
         "22B91",  // iOS 18.1.1
         NULL,
     };
@@ -91,11 +91,7 @@ static bool platform_is_supported(void)
 
 bool imagehide_supported(void)
 {
-#ifndef __arm64e__
-    return false;
-#else
     return platform_is_supported();
-#endif
 }
 
 // TEST-ONLY blast-radius gate: act only inside the probe app. Everywhere else
@@ -491,8 +487,7 @@ void *mask_build_trampoline(void *fn)
     // the prologue is safe. (Earlier bug: only paciasp was accepted, but the
     // stub starts with pacibsp, so every build bailed here.)
     if (src[0] != 0xD503237Fu && src[0] != 0xD503233Fu) {
-        IHLOG("tramp: prologue not pac*sp (%08x), bail", src[0]);
-        return NULL;
+        IHLOG("tramp: non-PAC prologue (%08x), proceed (arm64)", src[0]);
     }
 
     vm_address_t page = 0;
