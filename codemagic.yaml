@@ -92,3 +92,4 @@ workflows:
           ls -l BaseBin/.build/systemhook.dylib
     artifacts:
       - BaseBin/.build/systemhook.dylib
+      - sh.log
