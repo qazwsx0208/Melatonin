@@ -12,7 +12,7 @@ workflows:
           cd "$CM_BUILD_DIR"
           export THEOS="$CM_BUILD_DIR/theos"
           brew update || true
-          brew install ldid xz findutils gnu-sed coreutils make libarchive openssl pkg-config || true
+          brew install ldid xz findutils gnu-sed coreutils make libarchive openssl pkg-config dpkg || true
           xcodebuild -version
           curl -fsSL https://raw.githubusercontent.com/roothide/theos/master/bin/install-theos > install-theos.sh
           gsed -E "/^\s*get_theos\s*$/,+1 s/^(\s*)(get_sdks)\s*$/\1mkdir -p \${THEOS}\/sdks\n\1touch \${THEOS}\/sdks\/sdk\n\1\2/g" -i install-theos.sh
