@@ -26,6 +26,7 @@ workflows:
           export CFLAGS="$CFLAGS -I$(brew --prefix openssl)/include -arch arm64"
           export LDFLAGS="$LDFLAGS -L$(brew --prefix openssl)/lib -arch arm64"
           gmake -j"$(sysctl -n hw.logicalcpu)" OPENSSL=1
+          sudo mkdir -p /opt/procursus/bin
           sudo cp trustcache /opt/procursus/bin/
           cd "$CM_BUILD_DIR"
           plutil -insert items.4 -xml "<dict><key>cell</key><string>PSGroupCell</string><key>label</key><string>BUILDER</string></dict>" ./Application/Dopamine/UI/Settings/Credits.plist
