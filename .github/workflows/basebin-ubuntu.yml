@@ -44,6 +44,12 @@ jobs:
           make -j"$(nproc)" OPENSSL=1 || make -j"$(nproc)"
           sudo cp trustcache /usr/local/bin/
 
+      - name: patch sources
+        run: |
+          sudo apt-get install -y libtool-bin
+          for f in $(find BaseBin/ChOma BaseBin/XPF -name '*.c' -o -name '*.h'); do
+            grep -q 'stdint.h' "$f" || sed -i '1i #include <stdint.h>' "$f"
+          done
       - name: build basebin
         run: |
           make -C BaseBin -j"$(nproc)"
