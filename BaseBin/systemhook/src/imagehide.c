@@ -147,25 +147,59 @@ static uint8_t *runtime_state(void)
 // The count field is validated against _dyld_image_count(); a wrong offset can
 // never pass that check. This makes the same binary work across iOS 16.x/17.x
 // builds where the RuntimeState layout may differ, instead of an allowlist.
+// Is [addr, addr+len) inside a mapped, readable region?
+static bool ih_region_readable(void *addr, size_t len)
+{
+    if (!addr) return false;
+    vm_address_t a = (vm_address_t)(uintptr_t)addr;
+    vm_size_t sz = 0;
+    vm_region_basic_info_data_64_t info;
+    mach_msg_type_number_t cnt = VM_REGION_BASIC_INFO_COUNT_64;
+    mach_port_t obj = MACH_PORT_NULL;
+    kern_return_t kr = vm_region_64(mach_task_self(), &a, &sz, VM_REGION_BASIC_INFO_64,
+                                    (vm_region_info_t)&info, &cnt, &obj);
+    if (obj != MACH_PORT_NULL) mach_port_deallocate(mach_task_self(), obj);
+    if (kr != KERN_SUCCESS) return false;
+    if ((uintptr_t)addr < (uintptr_t)a) return false;
+    if ((uintptr_t)addr + len > (uintptr_t)a + sz) return false;
+    return (info.protection & VM_PROT_READ) != 0;
+}
+
+// A real RuntimeState.loaded vector has a readable elements array of
+// apiCount Sane pointers (Loader*). A wrong field that merely equals
+// apiCount (a false positive from the offset scan) will fail this.
+static bool ih_candidate_sane(uint8_t *rt, int off, uint32_t apiCount)
+{
+    if (off < 8 || off > 0x100) return false;
+    if (*(uint64_t *)(rt + off) != apiCount) return false;
+    void **e = *(void ***)(rt + off - 8);
+    if (!e || (((uintptr_t)e) & 7)) return false;
+    if (!ih_region_readable(e, (size_t)apiCount * sizeof(void *))) return false;
+    uint32_t step = apiCount > 32 ? apiCount / 32 : 1;
+    for (uint32_t k = 0; k < apiCount; k += step) {
+        uintptr_t p = (uintptr_t)e[k];
+        if (p < 0x100000000ULL || (p & 7)) return false;
+    }
+    return true;
+}
+
 static bool rt_resolve_offsets(uint8_t *rt, uint32_t apiCount)
 {
     if (!rt || apiCount < 2) return false;
-    if (*(uint64_t *)(rt + RTSTATE_OFF_COUNT) == apiCount &&
-        *(void ***)(rt + RTSTATE_OFF_ELEMENTS) != NULL) {
+    if (ih_candidate_sane(rt, RTSTATE_OFF_COUNT, apiCount)) {
         g_elem_off = RTSTATE_OFF_ELEMENTS;
         g_count_off = RTSTATE_OFF_COUNT;
         return true;
     }
     for (int off = 0x10; off <= 0x80; off += 8) {
-        uint64_t c = *(uint64_t *)(rt + off);
-        if (c != apiCount) continue;
-        void **e = *(void ***)(rt + off - 8);
-        if (!e) continue;
+        if (off == RTSTATE_OFF_COUNT) continue;
+        if (!ih_candidate_sane(rt, off, apiCount)) continue;
         g_count_off = off;
         g_elem_off = off - 8;
         IHLOG("resolved offsets: elements=%#x count=%#x (api=%u)", g_elem_off, g_count_off, apiCount);
         return true;
     }
+    IHLOG("abort: no sane RuntimeState loaded candidate for %u images", apiCount);
     return false;
 }
 
@@ -240,6 +274,10 @@ static bool loaded_remove_index(uint8_t *rt, uint64_t index)
     kern_return_t kr3 = make_writable(rt + g_count_off, sizeof(uint64_t));
     IHLOG("remove idx=%llu base=%p make_writable kr=(%d,%d,%d)",
           (unsigned long long)index, base, kr1, kr2, kr3);
+    if (kr1 != KERN_SUCCESS || kr2 != KERN_SUCCESS || kr3 != KERN_SUCCESS) {
+        IHLOG("remove ABORT: make_writable failed -> not writing");
+        return false;
+    }
 
     if (index != n - 1) {
         void *last = auth_slot(&base[n - 1]);
@@ -290,8 +328,12 @@ static void infoarray_compact_to_loaded(void)
     static const struct mach_header *loaded[IH_MAX_IMAGES];
     for (uint32_t i = 0; i < loadedN; i++) loaded[i] = _dyld_get_image_header(i);
 
-    make_writable(arr, cnt * sizeof(arr[0]));
-    make_writable((void *)&all->infoArrayCount, sizeof(all->infoArrayCount));
+    kern_return_t kia = make_writable(arr, cnt * sizeof(arr[0]));
+    kern_return_t kib = make_writable((void *)&all->infoArrayCount, sizeof(all->infoArrayCount));
+    if (kia != KERN_SUCCESS || kib != KERN_SUCCESS) {
+        IHLOG("infoarray: make_writable failed (%d,%d) -> skip", kia, kib);
+        return;
+    }
 
     static const struct mach_header *kept[IH_MAX_IMAGES];
     uint32_t keptN = 0, w = 0;
